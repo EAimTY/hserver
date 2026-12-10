@@ -14,7 +14,7 @@ use http::{
     header::{CONNECTION, HeaderValue, UPGRADE},
 };
 use http_body_util::Full;
-use hyper::{body::Bytes, upgrade};
+use hyper::{Error as HyperError, body::Bytes, upgrade};
 use hyper_util::rt::TokioIo;
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
@@ -48,6 +48,10 @@ const TEST_PEER_ADDR: SocketAddr =
 /// Wall-clock budget for a single awaited interaction, so a broken path fails the test instead of
 /// hanging it.
 const TEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Short timeout duration used to exercise Hyper's timer-driven deadlines without slowing down the
+/// test suite.
+const TIMER_TEST_DURATION: Duration = Duration::from_millis(50);
 
 /// Payload echoed across the upgraded transport by the upgrade test.
 const ECHO_PAYLOAD: &[u8] = b"ping";
@@ -423,6 +427,40 @@ async fn http1_applies_connection_builder_configuration() -> TestResult {
     Ok(())
 }
 
+/// [`ConnectionBuilder::new`] must install a Tokio timer for HTTP/1 by default so configuring
+/// `header_read_timeout` without supplying a custom timer enforces the deadline instead of
+/// panicking.
+///
+/// # Panics
+///
+/// Panics if any of the asserted invariants does not hold.
+#[tokio::test]
+async fn http1_default_timer_enforces_header_read_timeout() -> TestResult {
+    let (_client, server_stream) = io::duplex(64 * 1024);
+    let mut connection_builder = ConnectionBuilder::new();
+
+    connection_builder
+        .http1()
+        .header_read_timeout(TIMER_TEST_DURATION);
+
+    let mut server = Server::new(connection_builder, EchoPeer);
+    let connection = server.handle(server_stream, TEST_PEER_ADDR);
+
+    let connection_result = with_timeout(connection).await?;
+
+    let error = match connection_result {
+        Ok(()) => return Err("connection future unexpectedly resolved successfully".into()),
+        Err(error) => error,
+    };
+
+    let hyper_error = error
+        .downcast_ref::<HyperError>()
+        .ok_or("expected a hyper timeout error")?;
+
+    assert!(hyper_error.is_timeout());
+    Ok(())
+}
+
 /// A failing service must surface its error through the connection future and reach the client
 /// with no synthesized HTTP response.
 ///
@@ -502,6 +540,52 @@ async fn http2_serves_request_with_peer_info() -> TestResult {
     }
 
     assert_eq!(received, expected_body());
+    Ok(())
+}
+
+/// [`ConnectionBuilder::new`] must install a Tokio timer for HTTP/2 by default so configuring
+/// `keep_alive_interval` and `keep_alive_timeout` without supplying a custom timer closes an
+/// unresponsive peer with a timeout error instead of panicking.
+///
+/// # Panics
+///
+/// Panics if any of the asserted invariants does not hold.
+#[tokio::test]
+async fn http2_default_timer_enforces_keep_alive_timeout() -> TestResult {
+    let (client, server_stream) = io::duplex(64 * 1024);
+    let mut connection_builder = ConnectionBuilder::new();
+
+    connection_builder
+        .http2()
+        .keep_alive_interval(TIMER_TEST_DURATION)
+        .keep_alive_timeout(TIMER_TEST_DURATION);
+
+    let mut server = Server::new(connection_builder, EchoPeer);
+    let connection = server.handle(server_stream, TEST_PEER_ADDR);
+
+    let (connection_result_tx, connection_result_rx) = oneshot::channel();
+
+    tokio::spawn(async move {
+        let connection = pin!(connection);
+        let _ = connection_result_tx.send(connection.await);
+    });
+
+    // Complete the HTTP/2 handshake, then hold both halves without polling the client connection
+    // so the server's keep-alive PING goes unacknowledged.
+    let (_request_sender, _h2_connection) = with_timeout(client::handshake(client)).await??;
+
+    let connection_result = with_timeout(connection_result_rx).await??;
+
+    let error = match connection_result {
+        Ok(()) => return Err("connection future unexpectedly resolved successfully".into()),
+        Err(error) => error,
+    };
+
+    let hyper_error = error
+        .downcast_ref::<HyperError>()
+        .ok_or("expected a hyper timeout error")?;
+
+    assert!(hyper_error.is_timeout());
     Ok(())
 }
 

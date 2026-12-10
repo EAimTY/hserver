@@ -9,7 +9,7 @@ use http::{Request, Response};
 use http_body::Body;
 use hyper::service::Service as HyperService;
 use hyper_util::{
-    rt::{TokioExecutor, TokioIo},
+    rt::{TokioExecutor, TokioIo, TokioTimer},
     server::conn::auto::{
         Builder as HyperConnectionBuilder, Connection as HyperConnection,
         UpgradeableConnection as HyperUpgradeableConnection,
@@ -49,16 +49,16 @@ pub use hyper_util::server::conn::auto::Http1Builder;
 #[cfg_attr(docsrs, doc(cfg(feature = "http2")))]
 pub use hyper_util::server::conn::auto::Http2Builder;
 
-/// A configurable HTTP server that keeps listener ownership and accept-loop policy in the caller's
-/// code.
+/// A configurable Tokio HTTP server that keeps listener ownership and accept-loop policy in the
+/// caller's code.
 ///
 /// `Server` does not own the listening socket. Instead, it is given accepted transports and peer
 /// addresses, so the caller keeps control of the accept loop, backpressure, and task spawning
 /// policy.
 ///
-/// The server is transport-agnostic: any stream that is `AsyncRead + AsyncWrite + Unpin + 'static`
-/// can be served directly, and the `tls` feature only adds an additional `Tls` transport without
-/// changing any signature.
+/// The server is transport-agnostic within Tokio: any stream that is `tokio::io::AsyncRead +
+/// tokio::io::AsyncWrite + Unpin + 'static` can be served directly, and the `tls` feature only adds
+/// an additional `Tls` transport without changing any signature.
 pub struct Server<S> {
     /// Connection builder wrapped in an `Arc` and shared by every handled connection, so handling
     /// a transport clones only the `Arc`.
@@ -68,11 +68,12 @@ pub struct Server<S> {
     service: S,
 }
 
-/// Configures how accepted transports are served over HTTP.
+/// Configures how accepted transports are served over HTTP on Tokio.
 ///
-/// This wraps Hyper's auto protocol connection builder and exposes the protocol-specific tuning
-/// builders through [`ConnectionBuilder::http1`] and [`ConnectionBuilder::http2`], allowing
-/// protocol behavior to be customized without giving up the crate's accept-loop model.
+/// This wraps Hyper's auto protocol connection builder with Tokio's executor and timer installed by
+/// default, and exposes the protocol-specific tuning builders through [`ConnectionBuilder::http1`]
+/// and [`ConnectionBuilder::http2`], allowing protocol behavior to be customized without giving up
+/// the crate's accept-loop model.
 pub struct ConnectionBuilder(
     /// Wrapped Hyper auto protocol connection builder.
     HyperConnectionBuilder<TokioExecutor>,
@@ -80,8 +81,10 @@ pub struct ConnectionBuilder(
 
 /// A running HTTP connection future.
 ///
-/// The connection must be polled to make progress. Call [`Connection::graceful_shutdown`] to stop
-/// accepting new work while allowing in-flight requests to complete.
+/// The connection must be polled inside a Tokio runtime — with the time driver enabled when
+/// timer-driven protocol features such as HTTP/1 header timeouts or HTTP/2 keep-alive are active —
+/// to make progress. Call [`Connection::graceful_shutdown`] to stop accepting new work while
+/// allowing in-flight requests to complete.
 #[pin_project]
 pub struct Connection<T, S, B>(
     /// Wrapped Hyper connection future driving the transport.
@@ -95,8 +98,10 @@ where
 
 /// A running HTTP connection future with HTTP/1 upgrade support enabled.
 ///
-/// The connection must be polled to make progress. Call [`UpgradableConnection::graceful_shutdown`]
-/// to stop accepting new work while allowing in-flight requests to complete.
+/// The connection must be polled inside a Tokio runtime — with the time driver enabled when
+/// timer-driven protocol features such as HTTP/1 header timeouts or HTTP/2 keep-alive are active —
+/// to make progress. Call [`UpgradableConnection::graceful_shutdown`] to stop accepting new work
+/// while allowing in-flight requests to complete.
 #[pin_project]
 pub struct UpgradableConnection<T, S, B>(
     /// Wrapped Hyper upgrade-capable connection future driving the transport.
@@ -111,10 +116,10 @@ where
 /// An accepted transport that can be served by [`Server::handle`].
 ///
 /// This trait is sealed; hserver decides which types can be served. It is implemented for every
-/// stream that is `AsyncRead + AsyncWrite + Unpin + 'static`, in which case [`Server::handle`]
-/// returns a ready-to-poll [`Connection`]. With the `tls` feature, it is also implemented for the
-/// `Tls` transport, in which case [`Server::handle`] returns a `TlsHandshake` future that resolves
-/// into a `Connection` once the Rustls handshake completes.
+/// stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + 'static`, in which case
+/// [`Server::handle`] returns a ready-to-poll [`Connection`]. With the `tls` feature, it is also
+/// implemented for the `Tls` transport, in which case [`Server::handle`] returns a `TlsHandshake`
+/// future that resolves into a `Connection` once the Rustls handshake completes.
 pub trait Transport<S, B>: Sealed + Sized {
     /// The future returned by [`Server::handle`] for this transport.
     type Handle;
@@ -131,9 +136,9 @@ pub trait Transport<S, B>: Sealed + Sized {
 /// An accepted transport that can be served by [`Server::handle_upgradable`].
 ///
 /// This trait is sealed; hserver decides which types can be served. It is implemented for every
-/// stream that is `AsyncRead + AsyncWrite + Unpin + Send + 'static`, in which case
-/// [`Server::handle_upgradable`] returns a ready-to-poll [`UpgradableConnection`]. With the `tls`
-/// feature, it is also implemented for the `Tls` transport, in which case
+/// stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static`, in which
+/// case [`Server::handle_upgradable`] returns a ready-to-poll [`UpgradableConnection`]. With the
+/// `tls` feature, it is also implemented for the `Tls` transport, in which case
 /// [`Server::handle_upgradable`] returns an `UpgradableTlsHandshake` future that resolves into an
 /// `UpgradableConnection` once the Rustls handshake completes.
 ///
@@ -277,9 +282,10 @@ where
     /// usually come from a listener such as `tokio::net::TcpListener::accept`. The address is
     /// inserted into every request served over the transport as [`ConnectionInfo`].
     ///
-    /// For a stream that is `AsyncRead + AsyncWrite + Unpin + 'static` the returned future is a
-    /// ready-to-poll [`Connection`]. With the `tls` feature, passing a `Tls` transport instead
-    /// returns a `TlsHandshake` future that must be awaited before the HTTP connection starts.
+    /// For a stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + 'static` the
+    /// returned future is a ready-to-poll [`Connection`]. With the `tls` feature, passing a `Tls`
+    /// transport instead returns a `TlsHandshake` future that must be awaited before the HTTP
+    /// connection starts.
     pub fn handle<T>(&mut self, stream: T, from: SocketAddr) -> T::Handle
     where
         T: Transport<S, B>,
@@ -355,7 +361,13 @@ where
 }
 
 impl ConnectionBuilder {
-    /// Creates a connection builder with Hyper's default settings and a Tokio executor.
+    /// Creates a connection builder with Hyper's default settings, a Tokio executor, and Tokio's
+    /// timer installed for every enabled protocol.
+    ///
+    /// Because Tokio's timer is installed by default, Hyper's HTTP/1 header-read timeout and HTTP/2
+    /// timer-driven options (such as keep-alive pings and adaptive flow control) work out of the
+    /// box, and polling connections that use them requires an active Tokio runtime with its time
+    /// driver enabled.
     pub fn new() -> Self {
         Self::default()
     }
@@ -363,7 +375,7 @@ impl ConnectionBuilder {
     /// Returns Hyper's HTTP/1 configuration builder.
     ///
     /// Changes made through the returned builder are applied to future connections served by the
-    /// server.
+    /// server. A Tokio timer is already configured by default and can still be overridden here.
     #[cfg(feature = "http1")]
     pub fn http1(&mut self) -> Http1Builder<'_, TokioExecutor> {
         self.0.http1()
@@ -372,7 +384,7 @@ impl ConnectionBuilder {
     /// Returns Hyper's HTTP/2 configuration builder.
     ///
     /// Changes made through the returned builder are applied to future connections served by the
-    /// server.
+    /// server. A Tokio timer is already configured by default and can still be overridden here.
     #[cfg(feature = "http2")]
     pub fn http2(&mut self) -> Http2Builder<'_, TokioExecutor> {
         self.0.http2()
@@ -637,6 +649,14 @@ impl<T> Sealed for Tls<T> where T: AsyncRead + AsyncWrite + Unpin + 'static {}
 
 impl Default for ConnectionBuilder {
     fn default() -> Self {
-        Self(HyperConnectionBuilder::new(TokioExecutor::new()))
+        let mut connection_builder = HyperConnectionBuilder::new(TokioExecutor::new());
+
+        #[cfg(feature = "http1")]
+        connection_builder.http1().timer(TokioTimer::new());
+
+        #[cfg(feature = "http2")]
+        connection_builder.http2().timer(TokioTimer::new());
+
+        Self(connection_builder)
     }
 }

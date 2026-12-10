@@ -1,6 +1,6 @@
 This file applies to the entire repository.
 
-hserver is a configurable HTTP server adaptor built on top of `hyper` and `tower`, with explicit accept-loop control and optional Rustls support.
+hserver is a configurable HTTP server adaptor built on top of `hyper`, `tower`, and `tokio`, with explicit accept-loop control and optional Rustls support.
 
 ## Global Working Rules
 
