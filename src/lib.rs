@@ -1,4 +1,17 @@
-#![doc = include_str!("../README.md")]
+#![cfg_attr(
+    any(
+        not(doctest),
+        all(feature = "http1", feature = "http2", feature = "tls")
+    ),
+    doc = include_str!("../README.md")
+)]
+#![cfg_attr(
+    all(
+        doctest,
+        not(all(feature = "http1", feature = "http2", feature = "tls"))
+    ),
+    doc = "Configurable Tokio HTTP server adaptor with optional Rustls support."
+)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(not(any(feature = "http1", feature = "http2")))]
@@ -14,6 +27,7 @@ use hyper_util::{
         Builder as HyperConnectionBuilder, Connection as HyperConnection,
         UpgradeableConnection as HyperUpgradeableConnection,
     },
+    service::{TowerToHyperService, TowerToHyperServiceFuture},
 };
 use pin_project::pin_project;
 use std::{
@@ -71,9 +85,9 @@ pub struct Server<S> {
 /// Configures how accepted transports are served over HTTP on Tokio.
 ///
 /// This wraps Hyper's auto protocol connection builder with Tokio's executor and timer installed by
-/// default, and exposes the protocol-specific tuning builders through [`ConnectionBuilder::http1`]
-/// and [`ConnectionBuilder::http2`], allowing protocol behavior to be customized without giving up
-/// the crate's accept-loop model.
+/// default, and exposes the protocol-specific tuning builders through `ConnectionBuilder::http1`
+/// and `ConnectionBuilder::http2` (when their corresponding features are enabled), allowing
+/// protocol behavior to be customized without giving up the crate's accept-loop model.
 pub struct ConnectionBuilder(
     /// Wrapped Hyper auto protocol connection builder.
     HyperConnectionBuilder<TokioExecutor>,
@@ -180,7 +194,7 @@ pub struct Tls<T>(
 #[pin_project]
 pub struct TlsHandshake<T, S, B>
 where
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -213,7 +227,7 @@ where
 #[pin_project]
 pub struct UpgradableTlsHandshake<T, S, B>
 where
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -249,11 +263,13 @@ pub struct ConnectionInfo {
 
 /// Adaptor presenting a `tower::Service` as a Hyper service.
 ///
-/// Every call attaches the peer address of the serving connection as [`ConnectionInfo`] before
-/// delegating the request to a cloned inner service.
+/// Every call attaches the peer address of the serving connection as [`ConnectionInfo`] and
+/// delegates through [`TowerToHyperService`], which clones the inner service per request and polls
+/// `Service::poll_ready` before invoking `Service::call`.
 struct HyperServiceAdaptor<S> {
-    /// Inner `tower::Service` cloned for every request.
-    service: S,
+    /// Inner `tower::Service` adapted with Hyper's `TowerToHyperService` so every request clones
+    /// the service and awaits readiness before dispatch.
+    service: TowerToHyperService<S>,
 
     /// Peer socket address attached to every request as `ConnectionInfo`.
     peer_addr: SocketAddr,
@@ -261,14 +277,17 @@ struct HyperServiceAdaptor<S> {
 
 impl<S, B> Server<S>
 where
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
     B::Data: Send,
     B::Error: Into<Box<dyn Error + Send + Sync>>,
 {
-    /// Creates a new server from a connection builder and a clonable service.
+    /// Creates a new server from a connection builder and a clonable, sendable service.
+    ///
+    /// Each accepted connection clones the service once, and each incoming request clones it
+    /// again and polls `Service::poll_ready` before calling `Service::call`.
     pub fn new(connection_builder: ConnectionBuilder, service: S) -> Self {
         Self {
             connection_builder: Arc::new(connection_builder),
@@ -323,7 +342,7 @@ where
 impl<T, S, B> Connection<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -343,7 +362,7 @@ where
 impl<T, S, B> UpgradableConnection<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -403,7 +422,7 @@ where
     S: Service<Request<B>> + Clone,
 {
     type Error = S::Error;
-    type Future = S::Future;
+    type Future = TowerToHyperServiceFuture<S, Request<B>>;
     type Response = S::Response;
 
     fn call(&self, mut request: Request<B>) -> Self::Future {
@@ -411,14 +430,14 @@ where
             peer_addr: self.peer_addr,
         });
 
-        self.service.clone().call(request)
+        self.service.call(request)
     }
 }
 
 impl<T, S, B> Transport<S, B> for T
 where
     T: AsyncRead + AsyncWrite + Unpin + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -434,7 +453,7 @@ where
         service: S,
     ) -> Self::Handle {
         let service = HyperServiceAdaptor {
-            service,
+            service: TowerToHyperService::new(service),
             peer_addr: from,
         };
 
@@ -450,7 +469,7 @@ where
 impl<T, S, B> UpgradableTransport<S, B> for T
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -466,7 +485,7 @@ where
         service: S,
     ) -> Self::Handle {
         let service = HyperServiceAdaptor {
-            service,
+            service: TowerToHyperService::new(service),
             peer_addr: from,
         };
 
@@ -484,7 +503,7 @@ where
 impl<T, S, B> Transport<S, B> for Tls<T>
 where
     T: AsyncRead + AsyncWrite + Unpin + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -514,7 +533,7 @@ where
 impl<T, S, B> UpgradableTransport<S, B> for Tls<T>
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -544,7 +563,7 @@ where
 impl<T, S, B> Future for TlsHandshake<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -577,7 +596,7 @@ where
 impl<T, S, B> Future for UpgradableTlsHandshake<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -608,7 +627,7 @@ where
 impl<T, S, B> Future for Connection<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,
@@ -626,7 +645,7 @@ where
 impl<T, S, B> Future for UpgradableConnection<T, S, B>
 where
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-    S: Service<Request<Incoming>, Response = Response<B>> + Clone + 'static,
+    S: Service<Request<Incoming>, Response = Response<B>> + Clone + Send + 'static,
     S::Future: Send,
     S::Error: Into<Box<dyn Error + Send + Sync>>,
     B: Body + Send + 'static,

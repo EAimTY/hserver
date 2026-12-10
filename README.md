@@ -8,7 +8,7 @@
 
 It handles the repetitive integration work of:
 
-- adapting a `tower::Service` into Hyper's service model,
+- adapting a `tower::Service` into Hyper's service model (polling `poll_ready` before every `call`),
 - configuring HTTP/1 and HTTP/2 through a shared connection builder,
 - attaching peer metadata to each request,
 - optionally performing a Rustls TLS handshake before serving the connection, and
@@ -22,7 +22,7 @@ It handles the repetitive integration work of:
 
 - Unlike higher-level frameworks, it does not take ownership of your listener, connection acceptance policy, or task lifecycle.
 - Unlike hand-rolled Hyper integration, it packages the repetitive parts of service adaptation, protocol negotiation, peer metadata propagation, and TLS handshakes into one reusable layer.
-- Unlike framework-specific server types, it works directly with a cloned `tower_service::Service`, so you can keep your own service stack and runtime architecture — including a framework router such as axum's `Router`, which is a `tower::Service` itself.
+- Unlike framework-specific server types, it works directly with any `Clone + Send + 'static` `tower_service::Service` and drives the full Tower readiness contract (`poll_ready` before `call`) per request, so you can keep your own service stack and runtime architecture — including a framework router such as axum's `Router`, which is a `tower::Service` itself.
 
 This crate is a good fit when you need a server layer that is explicit, composable, and highly configurable rather than opinionated.
 
@@ -46,11 +46,11 @@ At least one of `http1` or `http2` must be enabled.
 
 ## Example
 
-Runnable versions of every setup in this section live in the [`examples`](https://github.com/EAimTY/hserver/tree/master/examples) directory, each runnable with `cargo run --example <name>`:
+Runnable versions of every setup in this section live in the [`examples`](https://github.com/EAimTY/hserver/tree/master/examples) directory:
 
-- [`axum-http`](https://github.com/EAimTY/hserver/blob/master/examples/axum-http.rs): axum `Router` over plain HTTP,
-- [`axum-tls`](https://github.com/EAimTY/hserver/blob/master/examples/axum-tls.rs): axum `Router` over TLS with a self-signed certificate generated at startup, and
-- [`tower-service`](https://github.com/EAimTY/hserver/blob/master/examples/tower-service.rs): hand-written `tower::Service` over plain HTTP.
+- [`axum-http`](https://github.com/EAimTY/hserver/blob/master/examples/axum-http.rs): axum `Router` over plain HTTP (`cargo run --example axum-http`),
+- [`axum-tls`](https://github.com/EAimTY/hserver/blob/master/examples/axum-tls.rs): axum `Router` over TLS with a self-signed certificate generated at startup (`cargo run --example axum-tls --features tls`), and
+- [`tower-service`](https://github.com/EAimTY/hserver/blob/master/examples/tower-service.rs): hand-written `tower::Service` over plain HTTP (`cargo run --example tower-service`).
 
 Any stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + 'static` can be served directly, and the examples below are identical with and without the `tls` feature: plain-HTTP and TLS servers can coexist in the same binary.
 

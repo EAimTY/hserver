@@ -1,8 +1,8 @@
 //! Serves an axum `Router` over TLS with an explicit accept loop, generating a self-signed
 //! `localhost` certificate at startup.
 //!
-//! Run with `cargo run --example axum-tls`, then request `https://localhost:3443/` with
-//! `curl --insecure https://localhost:3443/`.
+//! Run with `cargo run --example axum-tls --features tls`, then request `https://localhost:3443/`
+//! with `curl --insecure https://localhost:3443/`.
 
 use axum::{Router, routing::get};
 use hserver::{ConnectionBuilder, Server, Tls};
