@@ -7,13 +7,13 @@ use h2::{
     Error as H2Error, RecvStream,
     client::{self, ResponseFuture, SendRequest},
 };
-use hserver::{Connection, ConnectionInfo, Incoming, UpgradableConnection};
 #[cfg(all(feature = "http2", not(feature = "http1")))]
 use http::StatusCode;
 use http::{Request, Response};
 use http_body::Body;
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
+use hyserver::{Connection, ConnectionInfo, Incoming, UpgradableConnection};
 #[cfg(all(feature = "tls", not(feature = "http1")))]
 use std::io::Error as IoError;
 #[cfg(any(feature = "tls", not(feature = "http1"), not(feature = "http2")))]
@@ -90,12 +90,12 @@ pub(crate) const UPGRADE_ECHO_PAYLOAD: &[u8] = b"upgraded-echo-payload";
 
 /// Minimal HTTP/1.1 GET request head with keep-alive semantics.
 #[cfg(feature = "http1")]
-pub(crate) const HTTP1_GET_REQUEST: &str = "GET / HTTP/1.1\r\nhost: hserver.test\r\n\r\n";
+pub(crate) const HTTP1_GET_REQUEST: &str = "GET / HTTP/1.1\r\nhost: hyserver.test\r\n\r\n";
 
 /// Minimal HTTP/1.1 GET request head asking the server to upgrade the protocol to `test`.
 #[cfg(feature = "http1")]
 pub(crate) const HTTP1_UPGRADE_REQUEST: &str =
-    "GET / HTTP/1.1\r\nhost: hserver.test\r\nconnection: upgrade\r\nupgrade: test\r\n\r\n";
+    "GET / HTTP/1.1\r\nhost: hyserver.test\r\nconnection: upgrade\r\nupgrade: test\r\n\r\n";
 
 /// Boxed error type shared across test helpers and test bodies.
 pub(crate) type TestError = Box<dyn Error + Send + Sync>;
@@ -384,7 +384,7 @@ where
     ///
     /// Panics if the response status is not `200 OK`.
     pub(crate) async fn get(&mut self, path: &str) -> Result<Vec<u8>, TestError> {
-        let request = format!("GET {path} HTTP/1.1\r\nhost: hserver.test\r\n\r\n");
+        let request = format!("GET {path} HTTP/1.1\r\nhost: hyserver.test\r\n\r\n");
         let response = with_timeout(http1_roundtrip(&mut self.stream, &request)).await??;
         assert!(response.head.starts_with("HTTP/1.1 200 OK\r\n"));
         Ok(response.body)
@@ -415,7 +415,7 @@ impl ProtocolClient {
     /// Panics if the response status is not `200 OK`.
     pub(crate) async fn get(&mut self, path: &str) -> Result<Vec<u8>, TestError> {
         let request = Request::builder()
-            .uri(format!("http://hserver.test{path}"))
+            .uri(format!("http://hyserver.test{path}"))
             .body(())?;
 
         let response = http2_exchange(self.client.sender_mut()?, request, None).await?;

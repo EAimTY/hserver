@@ -1,4 +1,4 @@
-//! End-to-end integration test suite for the public serving surface of `hserver`.
+//! End-to-end integration test suite for the public serving surface of `hyserver`.
 //!
 //! Tests drive the real Hyper connection engine over in-memory duplex streams, grouped by domain:
 //! HTTP/1 protocol handling and upgrades, HTTP/2 multiplexing and configuration, transport and

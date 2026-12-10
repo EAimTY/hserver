@@ -5,7 +5,7 @@
 //! with `curl --insecure https://localhost:3443/`.
 
 use axum::{Router, routing::get};
-use hserver::{ConnectionBuilder, Server, Tls};
+use hyserver::{ConnectionBuilder, Server, Tls};
 use rustls::{
     ServerConfig,
     crypto::aws_lc_rs,

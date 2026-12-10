@@ -1,11 +1,11 @@
 [package]
-name = "hserver"
+name = "hyserver"
 version = "0.3.0"
 authors = ["EAimTY <ea.imty@gmail.com>"]
 description = "Configurable Tokio HTTP server with explicit accept-loop control and optional Rustls support"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/EAimTY/hserver"
+repository = "https://github.com/EAimTY/hyserver"
 categories = ["asynchronous", "network-programming", "web-programming::http-server"]
 keywords = ["http", "server", "hyper", "tower", "tokio"]
 

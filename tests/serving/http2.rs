@@ -4,10 +4,10 @@
 use crate::support::{self, EchoPeer, Http2Client, TestError, TestResult};
 use futures::future as futures_future;
 use h2::client;
-use hserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use http::{Method, Request, Response, StatusCode};
 use http_body_util::Full;
 use hyper::{Error as HyperError, body::Bytes};
+use hyserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use std::{
     future::Future,
     io::Error as IoError,
@@ -81,12 +81,12 @@ async fn serves_multiplexed_requests_with_peer_info_and_body() -> TestResult {
 
     let first_request = Request::builder()
         .method(Method::POST)
-        .uri("http://hserver.test/stream-one")
+        .uri("http://hyserver.test/stream-one")
         .body(())?;
 
     let second_request = Request::builder()
         .method(Method::POST)
-        .uri("http://hserver.test/stream-two")
+        .uri("http://hyserver.test/stream-two")
         .body(())?;
 
     let (first_result, second_result) = futures_future::join(
@@ -142,7 +142,7 @@ async fn applies_connection_builder_configuration() -> TestResult {
     let result_receiver = support::spawn_connection(connection);
 
     let mut client = Http2Client::connect(client_stream).await?;
-    let request = Request::builder().uri("http://hserver.test/").body(())?;
+    let request = Request::builder().uri("http://hyserver.test/").body(())?;
     let response = support::http2_exchange(client.sender_mut()?, request, None).await?;
 
     assert_eq!(response.status, StatusCode::OK);
@@ -223,7 +223,7 @@ async fn service_error_resets_stream_without_breaking_sibling_requests() -> Test
     let mut client = Http2Client::connect(client_stream).await?;
 
     let failing_request = Request::builder()
-        .uri("http://hserver.test/fail")
+        .uri("http://hyserver.test/fail")
         .body(())?;
 
     let failing_outcome =
@@ -231,7 +231,7 @@ async fn service_error_resets_stream_without_breaking_sibling_requests() -> Test
 
     assert!(failing_outcome.is_err());
 
-    let healthy_request = Request::builder().uri("http://hserver.test/ok").body(())?;
+    let healthy_request = Request::builder().uri("http://hyserver.test/ok").body(())?;
 
     let healthy_response =
         support::http2_exchange(client.sender_mut()?, healthy_request, None).await?;
@@ -265,7 +265,7 @@ async fn rejects_http1_request_when_http1_feature_is_disabled() -> TestResult {
         support::spawn_connection(server.handle(server_stream, support::PEER_ADDRESS_IPV4));
 
     client
-        .write_all(b"GET / HTTP/1.1\r\nhost: hserver.test\r\n\r\n")
+        .write_all(b"GET / HTTP/1.1\r\nhost: hyserver.test\r\n\r\n")
         .await?;
 
     client.shutdown().await?;

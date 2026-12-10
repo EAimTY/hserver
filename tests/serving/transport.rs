@@ -4,10 +4,10 @@
 use crate::support::{self, EchoPeer, ProtocolClient, TestError, TestResult};
 use axum::{Router, extract::Extension, routing};
 use futures::task::AtomicWaker;
-use hserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::body::Bytes;
+use hyserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use std::{
     convert::Infallible,
     future::{self, Ready},
@@ -28,7 +28,7 @@ use tokio::{
 };
 use tower_service::Service;
 #[cfg(feature = "tls")]
-use {crate::support::TlsFixture, hserver::Tls};
+use {crate::support::TlsFixture, hyserver::Tls};
 #[cfg(feature = "http1")]
 use {
     http_body::{Body, Frame},
@@ -114,8 +114,8 @@ struct FailingBody {
     error_gate: Option<Receiver<()>>,
 }
 
-/// Wrapper around [`DuplexStream`] that is intentionally `!Send` to prove [`hserver::Transport`]
-/// and `hserver::TlsHandshake` do not require sendable streams.
+/// Wrapper around [`DuplexStream`] that is intentionally `!Send` to prove [`hyserver::Transport`]
+/// and `hyserver::TlsHandshake` do not require sendable streams.
 struct LocalStream {
     /// Underlying duplex stream performing the actual in-memory I/O.
     inner: DuplexStream,
@@ -589,8 +589,8 @@ async fn propagates_service_poll_ready_error_without_calling_service() -> TestRe
     Ok(())
 }
 
-/// A failing `tower::Service` must propagate its error through both [`hserver::Connection`] and
-/// [`hserver::UpgradableConnection`] on HTTP/1 without synthesizing an HTTP response.
+/// A failing `tower::Service` must propagate its error through both [`hyserver::Connection`] and
+/// [`hyserver::UpgradableConnection`] on HTTP/1 without synthesizing an HTTP response.
 ///
 /// # Panics
 ///
@@ -708,7 +708,7 @@ async fn propagates_response_body_error_to_connection() -> TestResult {
 }
 
 /// [`Server::handle`] must serve `!Send` streams for raw streams (and `Tls` transports when the
-/// `tls` feature is enabled), preserving the documented contract that [`hserver::Transport`] does
+/// `tls` feature is enabled), preserving the documented contract that [`hyserver::Transport`] does
 /// not require `Send`.
 ///
 /// # Panics

@@ -1,11 +1,11 @@
-//! Deterministic graceful shutdown tests for [`hserver::Connection`] and
-//! [`hserver::UpgradableConnection`] across HTTP/1 and HTTP/2.
+//! Deterministic graceful shutdown tests for [`hyserver::Connection`] and
+//! [`hyserver::UpgradableConnection`] across HTTP/1 and HTTP/2.
 
 use crate::support::{self, TestResult};
-use hserver::{ConnectionBuilder, Incoming, Server};
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::body::Bytes;
+use hyserver::{ConnectionBuilder, Incoming, Server};
 use std::{
     convert::Infallible,
     future::Future,
@@ -76,7 +76,7 @@ impl Service<Request<Incoming>> for GatedService {
     }
 }
 
-/// [`hserver::Connection::graceful_shutdown`] must keep an in-flight HTTP/1 request alive until it
+/// [`hyserver::Connection::graceful_shutdown`] must keep an in-flight HTTP/1 request alive until it
 /// completes, deliver the response, and close the connection immediately afterward without serving
 /// further requests.
 ///
@@ -120,7 +120,7 @@ async fn http1_connection_drains_in_flight_request_before_closing() -> TestResul
     Ok(())
 }
 
-/// [`hserver::Connection::graceful_shutdown`] must promptly close an idle HTTP/1 keep-alive
+/// [`hyserver::Connection::graceful_shutdown`] must promptly close an idle HTTP/1 keep-alive
 /// connection with a clean outcome.
 ///
 /// # Panics
@@ -157,7 +157,7 @@ async fn http1_connection_closes_idle_keep_alive_connection() -> TestResult {
     Ok(())
 }
 
-/// [`hserver::UpgradableConnection::graceful_shutdown`] must drain an in-flight HTTP/1 request
+/// [`hyserver::UpgradableConnection::graceful_shutdown`] must drain an in-flight HTTP/1 request
 /// before closing and promptly terminate an idle keep-alive connection.
 ///
 /// # Panics
@@ -227,7 +227,7 @@ async fn upgradable_connection_drains_in_flight_and_closes_idle() -> TestResult 
     Ok(())
 }
 
-/// [`hserver::Connection::graceful_shutdown`] over HTTP/2 must allow an in-flight stream to finish
+/// [`hyserver::Connection::graceful_shutdown`] over HTTP/2 must allow an in-flight stream to finish
 /// after sending `GOAWAY`, reject new streams afterward, and resolve the server connection cleanly.
 ///
 /// # Panics
@@ -247,7 +247,7 @@ async fn http2_connection_drains_in_flight_stream_and_rejects_new_streams() -> T
     let mut client = Http2Client::connect(client_stream).await?;
 
     let request = Request::builder()
-        .uri("http://hserver.test/in-flight")
+        .uri("http://hyserver.test/in-flight")
         .body(())?;
 
     let mut ready_sender = support::with_timeout(client.clone_sender()?.ready()).await??;
@@ -271,7 +271,7 @@ async fn http2_connection_drains_in_flight_stream_and_rejects_new_streams() -> T
     shutdown.finish().await??;
 
     let follow_up_request = Request::builder()
-        .uri("http://hserver.test/after")
+        .uri("http://hyserver.test/after")
         .body(())?;
 
     let follow_up_outcome =

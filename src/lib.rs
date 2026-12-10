@@ -129,7 +129,7 @@ where
 
 /// An accepted transport that can be served by [`Server::handle`].
 ///
-/// This trait is sealed; hserver decides which types can be served. It is implemented for every
+/// This trait is sealed; hyserver decides which types can be served. It is implemented for every
 /// stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + 'static`, in which case
 /// [`Server::handle`] returns a ready-to-poll [`Connection`]. With the `tls` feature, it is also
 /// implemented for the `Tls` transport, in which case [`Server::handle`] returns a `TlsHandshake`
@@ -149,7 +149,7 @@ pub trait Transport<S, B>: Sealed + Sized {
 
 /// An accepted transport that can be served by [`Server::handle_upgradable`].
 ///
-/// This trait is sealed; hserver decides which types can be served. It is implemented for every
+/// This trait is sealed; hyserver decides which types can be served. It is implemented for every
 /// stream that is `tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static`, in which
 /// case [`Server::handle_upgradable`] returns a ready-to-poll [`UpgradableConnection`]. With the
 /// `tls` feature, it is also implemented for the `Tls` transport, in which case

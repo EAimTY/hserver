@@ -2,10 +2,10 @@
 //! tests.
 
 use crate::support::{self, EchoPeer, TestError, TestResult, UpgradeEcho};
-use hserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::{Error as HyperError, body::Bytes};
+use hyserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use std::{
     future::Future,
     pin::Pin,
@@ -73,7 +73,7 @@ async fn serves_keep_alive_requests_with_peer_info_and_body() -> TestResult {
     let connection = server.handle(server_stream, support::PEER_ADDRESS_IPV4);
     let result_receiver = support::spawn_connection(connection);
 
-    let first_request = "GET /first HTTP/1.1\r\nhost: hserver.test\r\nx-trace-id: alpha\r\n\r\n";
+    let first_request = "GET /first HTTP/1.1\r\nhost: hyserver.test\r\nx-trace-id: alpha\r\n\r\n";
 
     let first_response =
         support::with_timeout(support::http1_roundtrip(&mut client, first_request)).await??;
@@ -85,7 +85,7 @@ async fn serves_keep_alive_requests_with_peer_info_and_body() -> TestResult {
 
     let second_request = concat!(
         "POST /submit HTTP/1.1\r\n",
-        "host: hserver.test\r\n",
+        "host: hyserver.test\r\n",
         "x-trace-id: beta\r\n",
         "content-length: 15\r\n",
         "\r\n",
@@ -187,7 +187,7 @@ async fn default_timer_enforces_header_read_timeout() -> TestResult {
 
 /// [`Server::handle_upgradable`] must hand over the upgraded HTTP/1 transport so bidirectional I/O
 /// succeeds after `101 Switching Protocols`, whereas [`Server::handle`] must withhold upgrade
-/// handoff so `hyper::upgrade::on` fails on a regular [`hserver::Connection`].
+/// handoff so `hyper::upgrade::on` fails on a regular [`hyserver::Connection`].
 ///
 /// # Panics
 ///

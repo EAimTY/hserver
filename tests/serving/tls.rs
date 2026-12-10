@@ -4,7 +4,7 @@
 #[cfg(feature = "http1")]
 use crate::support::UpgradeEcho;
 use crate::support::{self, CountingEchoPeer, EchoPeer, ProtocolClient, TestResult, TlsFixture};
-use hserver::{ConnectionBuilder, Server, Tls};
+use hyserver::{ConnectionBuilder, Server, Tls};
 use std::{
     future::Future,
     io::{Error as IoError, ErrorKind},
@@ -23,7 +23,7 @@ use {
 };
 
 /// A [`Tls`] transport handed to [`Server::handle`] must negotiate HTTP/1.1 over ALPN, preserve
-/// [`ConnectionBuilder::http1`] settings and [`hserver::ConnectionInfo`] across the handshake, and
+/// [`ConnectionBuilder::http1`] settings and [`hyserver::ConnectionInfo`] across the handshake, and
 /// close cleanly.
 ///
 /// # Panics
@@ -73,7 +73,7 @@ async fn serves_http1_after_handshake() -> TestResult {
 }
 
 /// A [`Tls`] transport handed to [`Server::handle`] must negotiate HTTP/2 over ALPN, preserve
-/// [`ConnectionBuilder::http2`] settings and [`hserver::ConnectionInfo`] across the handshake, and
+/// [`ConnectionBuilder::http2`] settings and [`hyserver::ConnectionInfo`] across the handshake, and
 /// close cleanly.
 ///
 /// # Panics
@@ -171,7 +171,7 @@ async fn upgradable_tls_completes_http1_upgrade_echo() -> TestResult {
     Ok(())
 }
 
-/// Both [`hserver::TlsHandshake`] and [`hserver::UpgradableTlsHandshake`] must surface handshake
+/// Both [`hyserver::TlsHandshake`] and [`hyserver::UpgradableTlsHandshake`] must surface handshake
 /// I/O errors for invalid TLS bytes and premature EOF without ever invoking the inner service.
 ///
 /// # Panics
@@ -362,7 +362,7 @@ async fn single_server_mixes_plain_and_per_connection_tls_configs() -> TestResul
     Ok(())
 }
 
-/// Cancelling a stalled [`hserver::TlsHandshake`] or [`hserver::UpgradableTlsHandshake`] via an
+/// Cancelling a stalled [`hyserver::TlsHandshake`] or [`hyserver::UpgradableTlsHandshake`] via an
 /// outer timeout must drop the underlying transport cleanly without invoking the service.
 ///
 /// # Panics

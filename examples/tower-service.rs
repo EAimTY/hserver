@@ -3,10 +3,10 @@
 //! Run with `cargo run --example tower-service`, then request `http://127.0.0.1:3000/` to see
 //! the peer address of the connection.
 
-use hserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::body::Bytes;
+use hyserver::{ConnectionBuilder, ConnectionInfo, Incoming, Server};
 use std::{
     convert::Infallible,
     future::{self, Ready},

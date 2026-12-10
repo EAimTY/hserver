@@ -4,7 +4,7 @@
 //! peer address of the connection.
 
 use axum::{Router, extract::Extension, routing::get};
-use hserver::{ConnectionBuilder, ConnectionInfo, Server};
+use hyserver::{ConnectionBuilder, ConnectionInfo, Server};
 use std::io::Error as IoError;
 use tokio::net::TcpListener;
 
