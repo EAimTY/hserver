@@ -1,6 +1,6 @@
 [package]
 name = "hserver"
-version = "0.2.1"
+version = "0.3.0"
 authors = ["EAimTY <ea.imty@gmail.com>"]
 description = "Configurable Tokio HTTP server with explicit accept-loop control and optional Rustls support"
 edition = "2024"
