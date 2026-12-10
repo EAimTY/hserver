@@ -18,7 +18,7 @@ use hyper::{body::Bytes, upgrade};
 use hyper_util::rt::TokioIo;
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
-    crypto::ring,
+    crypto::aws_lc_rs,
     pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName},
 };
 use std::{
@@ -312,7 +312,7 @@ fn error_chain_contains(error: &(dyn Error + 'static), needle: &str) -> bool {
 /// Creates a matched pair of a rustls server configuration and a client connector trusting the
 /// generated self-signed `localhost` certificate.
 fn tls_endpoints() -> Result<(Arc<ServerConfig>, TlsConnector), Box<dyn Error + Send + Sync>> {
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let certified_key = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()])?;
 
     let server_config = ServerConfig::builder_with_provider(Arc::clone(&provider))

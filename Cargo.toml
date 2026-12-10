@@ -17,28 +17,28 @@ tls = ["dep:rustls", "dep:tokio-rustls"]
 
 [dev-dependencies]
 axum = { version = "0.8.9", default-features = false }
-futures = { version = "0.3", default-features = false, features = ["std"] }
-h2 = { version = "0.4", default-features = false }
+futures = { version = "0.3.34", default-features = false, features = ["std"] }
+h2 = { version = "0.4.21", default-features = false }
 hserver = { path = ".", features = ["http1", "http2", "tls"] }
-http = { version = "1.5.0", default-features = false }
+http = { version = "1.6.0", default-features = false }
 http-body-util = { version = "0.1.5", default-features = false }
-hyper = { version = "1.11.1", default-features = false }
-hyper-util = { version = "0.1.20", default-features = false, features = ["tokio"] }
-rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
-rustls = { version = "0.23.44", default-features = false, features = ["ring", "std"] }
-tokio = { version = "1.53.1", default-features = false, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
-tokio-rustls = { version = "0.26.5", default-features = false, features = ["ring"] }
+hyper = { version = "1.13.1", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 tower-service = { version = "0.3.3", default-features = false }
 
 [dependencies]
-http = { version = "1.5.0", default-features = false }
+http = { version = "1.6.0", default-features = false }
 http-body = { version = "1.1.0", default-features = false }
-hyper = { version = "1.11.1", default-features = false }
-hyper-util = { version = "0.1.20", default-features = false, features = ["server", "tokio"] }
-pin-project = { version = "1.1.13", default-features = false }
-rustls = { version = "0.23.44", default-features = false, optional = true }
-tokio = { version = "1.53.1", default-features = false }
-tokio-rustls = { version = "0.26.5", default-features = false, optional = true }
+hyper = { version = "1.13.1", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false, features = ["server", "tokio"] }
+pin-project = { version = "1.2.0", default-features = false }
+rustls = { version = "0.23.48", default-features = false, optional = true }
+tokio = { version = "1.54.1", default-features = false }
+tokio-rustls = { version = "0.26.6", default-features = false, optional = true }
 tower-service = { version = "0.3.3", default-features = false }
 
 [lints.rust]

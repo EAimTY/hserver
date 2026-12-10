@@ -8,7 +8,7 @@ use axum::{Router, routing::get};
 use hserver::{ConnectionBuilder, Server, Tls};
 use rustls::{
     ServerConfig,
-    crypto::ring,
+    crypto::aws_lc_rs,
     pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
 };
 use std::{error::Error, sync::Arc};
@@ -49,7 +49,7 @@ async fn hello() -> &'static str {
 /// Builds a TLS server configuration around a freshly generated self-signed `localhost`
 /// certificate.
 fn self_signed_tls_config() -> Result<Arc<ServerConfig>, Box<dyn Error>> {
-    let provider = Arc::new(ring::default_provider());
+    let provider = Arc::new(aws_lc_rs::default_provider());
     let certified_key = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()])?;
 
     let server_config = ServerConfig::builder_with_provider(provider)
